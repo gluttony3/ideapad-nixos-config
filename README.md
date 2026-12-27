@@ -84,17 +84,46 @@ NixOS-конфіг для **Lenovo IdeaPad Slim 3 15ABR8** (AMD Ryzen 7030U, Rea
 
 Скопіюй і встав у термінал **один** блок. Він:
 
-1. тимчасово ставить `git` через `nix-shell -p git` (нічого в системі назавжди не додає);
+1. тимчасово ставить `git` **і `dropbear`** через `nix-shell -p git dropbear` (нічого в системі назавжди не додає);
 2. робить **бекап** твоєї `configuration.nix` → `configuration.nix.bak` (лише першого разу, повторні запуски бекап не чіпають);
 3. клонує репозиторій у `/tmp/nixcfg` — якщо клонування спіткнеться (немає мережі), ланцюжок зупиняється і **старий конфіг лишається на місці**;
 4. підміняє `/etc/nixos/configuration.nix` на конфіг з репо;
-5. прибирає `/tmp/nixcfg` за собою.
+5. прибирає `/tmp/nixcfg` за собою;
+6. **тимчасово піднімає SSH** (dropbear, порт 22) і друкує адресу для підключення з твого хоста.
 
 `hardware-configuration.nix` **не чіпається** (він вже правильний після інсталятора).
 
 ```bash
-doas nix-shell -p git --run 'test -f /etc/nixos/configuration.nix.bak || cp /etc/nixos/configuration.nix /etc/nixos/configuration.nix.bak && rm -rf /tmp/nixcfg && git clone --depth 1 https://github.com/gluttony3/ideapad-nixos-config /tmp/nixcfg && cp /tmp/nixcfg/configuration.nix /etc/nixos/configuration.nix && rm -rf /tmp/nixcfg && echo "OK: configuration.nix замінено (бекап старого: configuration.nix.bak)"'
+doas nix-shell -p git dropbear --run '
+test -f /etc/nixos/configuration.nix.bak || cp /etc/nixos/configuration.nix /etc/nixos/configuration.nix.bak &&
+rm -rf /tmp/nixcfg &&
+git clone --depth 1 https://github.com/gluttony3/ideapad-nixos-config /tmp/nixcfg &&
+cp /tmp/nixcfg/configuration.nix /etc/nixos/configuration.nix &&
+rm -rf /tmp/nixcfg &&
+echo "OK: configuration.nix замінено (бекап: configuration.nix.bak)"
+mkdir -p /tmp/vmssh
+test -f /tmp/vmssh/hostkey || dropbearkey -t ed25519 -f /tmp/vmssh/hostkey >/dev/null
+systemctl stop firewall || true
+dropbear -r /tmp/vmssh/hostkey -w -p 22 && echo "SSH готовий: ssh user@$(ip -4 -o addr show scope global | awk "{print \$4}" | cut -d/ -f1) (порт 22, діє до перезавантаження)"
+'
 ```
+
+> ⚠️ Повторний запуск цієї команди **перезапише локальні правки** `configuration.nix` (бекап `.bak` при цьому лишається першим, оригінальним).
+
+### Тимчасовий SSH (для підключення з хоста)
+
+- **Що це**: `dropbear` — мінімальний SSH-сервер, який запускається прямо з `nix-shell` **без змін у конфігу**: не потрібен системний користувач `sshd` (якого створює лише модуль `services.openssh`), не потрібен PAM. Разом із ним зупиняється брандмауер (`systemctl stop firewall`) — **все це живе до перезавантаження**: після reboot SSH зникне, брандмауер підніметься сам. У `configuration.nix` нічого не додано.
+- **Підключення** (з твого хоста, у PowerShell/терміналі):
+  ```bash
+  ssh user@<IP-з-повідомлення>        # пароль — як той, що поставив в інсталяторі
+  ```
+  - **Virt-Manager / bridge** — IP з повідомлення працює одразу.
+  - **QEMU (user-net) / VirtualBox (NAT)** — хост не бачить гостя напряму: або створи VM з **bridged** мережею, або додай port forwarding (`hostfwd=tcp::2222-:22` у QEMU) і тоді `ssh -p 2222 user@127.0.0.1`.
+- Пароль користувача **обов'язковий** — якщо створив юзера без пароля, спочатку `passwd` у VM-консолі.
+- **Зупинити SSH і повернути брандмауер**:
+  ```bash
+  doas pkill -x dropbear; doas systemctl start firewall
+  ```
 
 Лише якщо `hardware-configuration.nix` ще немає (мінімальний ISO без GUI-інсталятора):
 
