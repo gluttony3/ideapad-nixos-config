@@ -304,6 +304,24 @@ in
         nix profile remove $argv
       end
 
+      function ch --description "Перейти на актуальний канал NixOS (або вкажи версію: ch 27.05)"
+        set -l ver $argv[1]
+        if test -z "$ver"
+          # Без аргументу — визначаємо останній випущений стабільний реліз за датою
+          set -l y (math (date +%Y) - 2000)
+          set -l m (date +%-m)
+          if test $m -ge 11
+            set ver "$y.11"
+          else if test $m -ge 5
+            set ver "$y.05"
+          else
+            set ver (math $y - 1)".11"
+          end
+        end
+        echo "Канал: nixos-$ver"
+        doas nix-channel --add https://nixos.org/channels/nixos-$ver nixos && doas nix-channel --update
+      end
+
       function help --description "Показати шпаргалку по командах системи"
         set_color --bold cyan
         echo "=== ШПАРГАЛКА ПО ТВОЇЙ NIXOS (Lenovo IdeaPad Slim 3) ==="
@@ -314,6 +332,7 @@ in
         set_color normal
         echo "  up                  - Застосувати зміни конфігу + показати звіт оновлень (nvd diff)"
         echo "  clean               - Очистити старі пакети (завжди залишає 3 останні збірки)"
+        echo "  ch                  - Перейти на актуальний канал NixOS (сам визначить, або вкажи: ch 27.05)"
         echo "  doas micro /etc/nixos/configuration.nix - Редагувати системний конфіг"
 
         set_color --bold yellow
