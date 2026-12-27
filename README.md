@@ -20,7 +20,7 @@ NixOS-конфіг для **Lenovo IdeaPad Slim 3 15ABR8** (AMD Ryzen 7030U, Rea
 | # | Що було | Наслідок | Що стало |
 |---|---|---|---|
 | 1 | `fetchTarball "https://github.com"` (двічі, заглушки) | Помилка отримання на eval → збірка падала | Реальні репозиторії + імпорт підфайлів модулів |
-| 2 | `services.journald.extraConfig = "SystemMaxUse=200M"` | **Видалено в NixOS 26.11** → `The option ... has been removed` | Прибрано з конфігу (див. рекомендацію #10, якщо захочеш ліміт) |
+| 2 | `services.journald.extraConfig = "SystemMaxUse=200M"` | **Видалено в NixOS 26.11** → `The option ... has been removed` | Прибрано з конфігу (див. «Лишено на твоє рішення» #5, якщо захочеш ліміт) |
 | 3 | `extension-manager` у systemPackages | Такої назви немає в nixpkgs → `attribute 'extension-manager' missing` | `gnome-extension-manager` |
 | 4 | `flatpak remote-add ... freesmlauncher https://freesmlauncher.org` | Це **сайт**, а не ostree-репозиторій: `remote-add`/`install` падали (маскувались `\|\| true`), лаунчер не ставився | `https://flatpak.freesmlauncher.org/freesmlauncher.flatpakrepo` (офіційний URL з README FreesmTeam) |
 | 5 | `set_color --bold yellow echo -e "\n4. ..."` (один рядок) | `set_color` отримував `echo` як колір → помилка, заголовок розділу 4 не друкувався | Розбито на `set_color --bold yellow` + `echo -e ...` |
@@ -41,18 +41,30 @@ NixOS-конфіг для **Lenovo IdeaPad Slim 3 15ABR8** (AMD Ryzen 7030U, Rea
 - **Інше**: `nvd --nix-bin-dir=...` (валідний прапорець), `fish echo -e` (підтримується), `zramSwap` + `vm.swappiness=180` (сумісна пара), `virtualisation.podman.defaultNetwork.settings.dns_enabled` (актуально; Podman 6 у 26.11 додав `virtualisation.podman.dns` для кастомних мереж).
 - **Freesm Launcher** — легітимний open-source форк Prism ([FreesmTeam/FreesmLauncher](https://github.com/FreesmTeam/FreesmLauncher), ~1k stars, GPLv3).
 
-### Рекомендації (не змінював — вирішуй сам)
+### Застосовано після обговорення (27.12.2026)
+
+1. **Mutter**: `autostart-xwayland` (видалено з mutter ще у 2021) замінено на актуальні `scale-monitor-framebuffer` (дробовий масштаб Wayland) + `autoclose-xwayland` — перевірено по `org.gnome.mutter.gschema.xml.in` (main): валідні ніки зараз — лише вони два + `xwayland-native-scaling`.
+2. **Прибрано `i8042.reset`, `i8042.nomux=1` і хуки `powerManagement.*Commands` (unbind/bind)** — див. дослідження нижче: ядро вже містить фікс, а хак був ризикований.
+3. **Wi-Fi**: додано `options rtw89_core disable_ps_mode=y` (від випадкових зникнень RTL8852BE; мінус — трохи більше споживання Wi-Fi, прибери, якщо помітиш).
+4. **`services.printing.enable = true`** (було `false`).
+5. **`flatpak-user-setup`**: зі сервісу прибрано `flatpak install` (він виконувався при кожному вході) — лишились `override` + `remote-add`. Лаунчер ставиться один раз вручну: `fadd org.freesmlauncher.FreesmLauncher`.
+6. **Helium**: `madebycli/helium-nix` **не існує** (404 на 27.12.2026 — моя попередня рекомендація була помилковою) → лишено `oxcl/nix-flake-helium-browser` (128★, активний, дає твою опцію `flags`). Альтернативи, якщо захочеш: [greyxp1/helium-flake](https://github.com/greyxp1/helium-flake) (`flags` + `preferences` + `extensions`, молодий) або [penal-colony/helium-nix](https://github.com/penal-colony/helium-nix) (збірка з джерел на інфраструктурі chromium nixpkgs — але це години збірки Chromium на ноутбуці).
+
+### Лишено на твоє рішення
 
 1. **`system.stateVersion = "25.11"`** — не міняй на існуючій системі (він «якорить» міграції). Але канал **25.11 уже EOL** — переходь на **nixos-26.11** (нині стабільний: GNOME 51, Nix 2.35, вийшов 03.12.2026). Для *нового* встановлення в VM постав значення з інсталятора (`26.11`). Перехід — одна команда: **`ch`** (fish-функція в конфігу: сама визначить актуальний стабільний канал і зробить `nix-channel --add/--update`) або з явною версією `ch 26.11`, далі `up`. Наступний перехід (26.11 EOL 30.06.2027) = знову просто `ch && up`.
-2. **`experimental-features = [ "autostart-xwayland" ]`** — цей фіч видалено з mutter ще у 2021 (on-demand XWayland став дефолтом). Не шкодить, але марний: прибери або заміни на актуальні (`scale-monitor-framebuffer`, `variable-refresh-rate`, `autoclose-xwayland`).
-3. **`NIXPKGS_ALLOW_UNFREE = "1"` у sessionVariables** — на `nixos-rebuild` не впливає (є `nixpkgs.config.allowUnfree`); потрібен хіба що для `nix shell --impure`. Можна прибрати.
-4. **`fetchTarball` без `sha256`** — impure-оцінка (Nix перевіряє URL під час кожного rebuild). Довгостроково краще перейти на flakes + `flake.lock` (nh це дуже любить), або додати `sha256` до тарболів.
-5. **Хуки `i8042` unbind/bind** — ризикований хак: якщо після сну клавіатура «умре», прибери ці два блоки (помилки маскуються `|| true`).
-6. **`flatpak-user-setup` запускається при КОЖНОМУ вході** — `flatpak install` ідемпотентний, але витрачає час; можна залишити в сервісі лише `override`+`remote-add`, а `install` зробити один раз вручну.
-7. **`users.users.user` без пароля** — autoLogin маскує, але для `doas persist` і GDM-логіну постав пароль: `doas passwd` (або `initialPassword` у конфігу).
-8. **Сторонній helium-модуль** (oxcl) збирає `.deb`. Альтернатива — [madebycli/helium-nix](https://github.com/madebycli/helium-nix) (інша опція: `commandLineArgs` замість `flags`).
-9. `services.printing.enable = false` — це вже дефолт (зайве, але не шкодить).
-10. **Ліміт журналу** — рядок прибрано; за замовчуванням journald сам обмежує журнал (до ~10% диска, максимум 4 ГБ). Якщо захочеш жорсткий ліміт, на 26.11 це робиться через `services.journald.settings.Journal.SystemMaxUse = "200M";`.
+2. **`NIXPKGS_ALLOW_UNFREE = "1"` у sessionVariables** — на `nixos-rebuild` не впливає (є `nixpkgs.config.allowUnfree`); потрібен хіба що для `nix shell --impure`. Можна прибрати.
+3. **`fetchTarball` без `sha256`** — impure-оцінка (Nix перевіряє URL під час кожного rebuild). Вирішено лишити non-flake; якщо захочеш reproducibility — flakes + `flake.lock` або `sha256` до тарболів.
+4. **`users.users.user` без пароля** — вирішено НЕ класти пароль у публічний репозиторій. Постав його в системі: `doas passwd` (потрібен для `doas persist` і входу в GDM по паролю).
+5. **Ліміт журналу** — рядок прибрано; за замовчуванням journald сам обмежує журнал (до ~10% диска, максимум 4 ГБ). Якщо захочеш жорсткий ліміт, на 26.11 це робиться через `services.journald.settings.Journal.SystemMaxUse = "200M";`.
+6. **BIOS** — у темах про 15ABR8 радять оновитись до **KYCN41WW** (баги сну/клавіатури частково лагодяться прошивкою).
+
+### Дослідження: проблеми 15ABR8 (82XM) та що з ними (27.12.2026)
+
+- **Клавіатура і lid switch «умирають» після сну** — відомий баг прошивки EC на Zen3-IdeaPad (15ABR8/16ABR8/14ABR8). Корінь — `amd_pmc` не дає EC часу перед s2idle. **Фікс влито в ядро**: 2.5-секундна затримка в `amd_pmc` у **Linux 7.2+** та LTS **6.6.145+, 6.12.97+, 6.18.40+** ([ArchWiki 16ABR8](https://wiki.archlinux.org/title/Lenovo_IdeaPad_Slim_3_16ABR8), [blog DanielGibson](https://blog.gibson.sh/2026/06/03/ideapad-linux/)). У конфігу `linuxPackages_latest` = **7.4** (станом на 27.12.2026) → фікс уже в системі, хаки `i8042` більше не потрібні.
+  - *Якщо* коли-небудь поставиш старе ядро і проблема повернеться: `i8042.nopnp` рятує базову клавіатуру після **таймерного** пробудження (rtcwake), але **ламає Fn-клавіші**; або `options amd_pmc enable_stb=1`. Після звичайного сну (кришка/меню) з фіксом усе працює.
+- **Wi-Fi RTL8852BE** (`10ec:b852`): `rtw89_pci disable_aspm_l1/l1ss=y` — **обов'язково** за ArchWiki для цієї моделі (у конфігу вже було ✓); для Bluetooth — `iommu=pt` ✓. Випадкові зникнення інтерфейсу (відомі випадки) лікуються `rtw89_core disable_ps_mode=y` (додано).
+- **ACPI-помилка `AE_NOT_FOUND [_SB.PC00.LPCB.EC0.SNTM]`** під час сну — косметична, не пов'язана з клавіатурою; виправляється патчем ACPI-таблиці, але не обов'язково.
 
 ---
 
@@ -108,3 +120,7 @@ nix-instantiate --parse /etc/nixos/configuration.nix   # лише перевір
 - nixpkgs `pkgs/by-name` + `pkgs/top-level/aliases.nix` — актуальність назв пакетів
 - [FreesmTeam/flatpak](https://github.com/FreesmTeam/flatpak) — офіційний URL remote'а
 - [fish docs: echo](https://fishshell.com/docs/current/cmds/echo.html) — `-e`
+- [ArchWiki: IdeaPad Slim 3 16ABR8](https://wiki.archlinux.org/title/Lenovo_IdeaPad_Slim_3_16ABR8) + [14ABR8](https://wiki.archlinux.org/title/Lenovo_IdeaPad_Slim_3_14ABR8) — фікс клавіатури в ядрі, параметри `rtw89_pci`/`iommu=pt`
+- [blog.gibson.sh: IdeaPad Linux](https://blog.gibson.sh/2026/06/03/ideapad-linux/) — дослідження багу EC, патч `amd_pmc` (2.5 с перед сном)
+- mutter `org.gnome.mutter.gschema.xml.in` (main) — валідні `experimental-features`
+- nixpkgs `pkgs/os-specific/linux/kernel/kernels-org.json` — версії ядер (latest = 7.4)

@@ -34,22 +34,16 @@ in
   boot.kernelPackages = pkgs.linuxPackages_latest;
   boot.kernelParams = [
     "amd_pstate=active" # Плавне керування частотами Ryzen (тиша та автономність)
-    "iommu=pt"          # Оптимізація периферії (Bluetooth/Wi-Fi)
-    "i8042.reset"       # Скидання контролера клавіатури
-    "i8042.nomux=1"
+    "iommu=pt"          # Оптимізація периферії (Bluetooth/Wi-Fi на RTL8852BE)
+    # Прибрано i8042.reset / i8042.nomux=1 та unbind/bind-хуки powerManagement:
+    # баг "мертвої клавіатури після сну" на 15ABR8 вилікувано самим ядром
+    # (фікс amd_pmc, Linux 7.2+ та LTS 6.18.40+/6.12.97+ — у тебе linuxPackages_latest = 7.4)
   ];
 
-  # Стабільність Wi-Fi на чипах Realtek (rtw89)
+  # Стабільність Wi-Fi на чипах Realtek RTL8852BE (ArchWiki для 15ABR8/16ABR8)
   boot.extraModprobeConfig = ''
     options rtw89_pci disable_aspm_l1=y disable_aspm_l1ss=y
-  '';
-
-  # Хук пробудження клавіатури та Fn-клавіш після сну (s2idle)
-  powerManagement.powerDownCommands = ''
-    echo -n "i8042" > /sys/bus/platform/drivers/i8042/unbind 2>/dev/null || true
-  '';
-  powerManagement.resumeCommands = ''
-    echo -n "i8042" > /sys/bus/platform/drivers/i8042/bind 2>/dev/null || true
+    options rtw89_core disable_ps_mode=y
   '';
 
   hardware.cpu.amd.updateMicrocode = true;
@@ -168,7 +162,11 @@ in
   programs.dconf.profiles.user.databases = [{
     settings = {
       "org/gnome/mutter" = {
-        experimental-features = [ "autostart-xwayland" ];
+        # autostart-xwayland прибрано (видалено з mutter ще у 2021, on-demand XWayland тепер дефолт)
+        experimental-features = [
+          "scale-monitor-framebuffer" # дробовий масштаб на Wayland
+          "autoclose-xwayland"        # закривати Xwayland, коли немає клієнтів
+        ];
       };
       "org/gnome/desktop/input-sources" = {
         sources = [
@@ -194,7 +192,7 @@ in
   };
   services.desktopManager.gnome.enable = true;
   services.power-profiles-daemon.enable = true;
-  services.printing.enable = false;
+  services.printing.enable = true;
 
   environment.gnome.excludePackages = with pkgs; [
     gnome-tour
@@ -254,7 +252,7 @@ in
   services.flatpak.enable = true;
 
   systemd.user.services.flatpak-user-setup = {
-    description = "Setup user Flatpak remotes, Wayland overrides, and Freesm Launcher";
+    description = "Setup user Flatpak remotes and Wayland overrides";
     wantedBy = [ "graphical-session.target" ];
     after = [ "graphical-session.target" ];
     serviceConfig = {
@@ -270,7 +268,8 @@ in
       flatpak remote-add --user --if-not-exists flathub https://flathub.org || true
       # Було: https://freesmlauncher.org (сайт, не ostree-репозиторій — remote-add падав)
       flatpak remote-add --user --if-not-exists freesmlauncher https://flatpak.freesmlauncher.org/freesmlauncher.flatpakrepo || true
-      flatpak install --user -y --noninteractive freesmlauncher org.freesmlauncher.FreesmLauncher || true
+      # Встановлення лаунчера — ОДИН раз вручну (ідемпотентне, але при кожному вході гальмує):
+      #   fadd org.freesmlauncher.FreesmLauncher
     '';
   };
 
