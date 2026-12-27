@@ -94,7 +94,7 @@ NixOS-конфіг для **Lenovo IdeaPad Slim 3 15ABR8** (AMD Ryzen 7030U, Rea
 `hardware-configuration.nix` **не чіпається** (він вже правильний після інсталятора).
 
 ```bash
-doas nix-shell -p git dropbear --run '
+sudo nix-shell -p git dropbear --run '
 test -f /etc/nixos/configuration.nix.bak || cp /etc/nixos/configuration.nix /etc/nixos/configuration.nix.bak &&
 rm -rf /tmp/nixcfg &&
 git clone --depth 1 https://github.com/gluttony3/ideapad-nixos-config /tmp/nixcfg &&
