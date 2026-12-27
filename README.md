@@ -20,7 +20,7 @@ NixOS-конфіг для **Lenovo IdeaPad Slim 3 15ABR8** (AMD Ryzen 7030U, Rea
 | # | Що було | Наслідок | Що стало |
 |---|---|---|---|
 | 1 | `fetchTarball "https://github.com"` (двічі, заглушки) | Помилка отримання на eval → збірка падала | Реальні репозиторії + імпорт підфайлів модулів |
-| 2 | `services.journald.extraConfig = "SystemMaxUse=200M"` | **Видалено в NixOS 26.11** → `The option ... has been removed` | `services.journald.settings.Journal.SystemMaxUse = "200M"` |
+| 2 | `services.journald.extraConfig = "SystemMaxUse=200M"` | **Видалено в NixOS 26.11** → `The option ... has been removed` | Прибрано з конфігу (див. рекомендацію #10, якщо захочеш ліміт) |
 | 3 | `extension-manager` у systemPackages | Такої назви немає в nixpkgs → `attribute 'extension-manager' missing` | `gnome-extension-manager` |
 | 4 | `flatpak remote-add ... freesmlauncher https://freesmlauncher.org` | Це **сайт**, а не ostree-репозиторій: `remote-add`/`install` падали (маскувались `\|\| true`), лаунчер не ставився | `https://flatpak.freesmlauncher.org/freesmlauncher.flatpakrepo` (офіційний URL з README FreesmTeam) |
 | 5 | `set_color --bold yellow echo -e "\n4. ..."` (один рядок) | `set_color` отримував `echo` як колір → помилка, заголовок розділу 4 не друкувався | Розбито на `set_color --bold yellow` + `echo -e ...` |
@@ -52,6 +52,7 @@ NixOS-конфіг для **Lenovo IdeaPad Slim 3 15ABR8** (AMD Ryzen 7030U, Rea
 7. **`users.users.user` без пароля** — autoLogin маскує, але для `doas persist` і GDM-логіну постав пароль: `doas passwd` (або `initialPassword` у конфігу).
 8. **Сторонній helium-модуль** (oxcl) збирає `.deb`. Альтернатива — [madebycli/helium-nix](https://github.com/madebycli/helium-nix) (інша опція: `commandLineArgs` замість `flags`).
 9. `services.printing.enable = false` — це вже дефолт (зайве, але не шкодить).
+10. **Ліміт журналу** — рядок прибрано; за замовчуванням journald сам обмежує журнал (до ~10% диска, максимум 4 ГБ). Якщо захочеш жорсткий ліміт, на 26.11 це робиться через `services.journald.settings.Journal.SystemMaxUse = "200M";`.
 
 ---
 

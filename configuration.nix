@@ -84,9 +84,6 @@ in
   };
 
   services.fstrim.enable = true;
-  # Було: services.journald.extraConfig = "SystemMaxUse=200M";
-  # extraConfig видалено у NixOS 26.11 ("The option ... has been removed")
-  services.journald.settings.Journal.SystemMaxUse = "200M";
 
   nix.settings = {
     auto-optimise-store = true;
