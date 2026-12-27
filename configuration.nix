@@ -57,8 +57,15 @@ in
   fileSystems."/".options = [ "noatime" "commit=60" ];
 
   # Прямий доступ до черги NVMe без зайвого програмного планувальника
+  # + вимкнення вбудованої клавіатури (користувач використовує лише зовнішню)
   services.udev.extraRules = ''
     ACTION=="add|change", KERNEL=="nvme[0-9]*n[0-9]*", ATTR{queue/scheduler}="none"
+
+    # Вбудована клавіатура AT Translated Set 2 (i8042/atkbd) ігнорується libinput:
+    # GNOME/GDM/будь-яка Wayland-сесія не бачать її натискань.
+    # Зовнішні USB/Bluetooth-клавіатури не зачіпаються (інше ім'я пристрою).
+    # Повернення: видали цей рядок, nixos-rebuild switch + reboot.
+    ACTION=="add|change", KERNEL=="event*", ATTRS{name}=="AT Translated Set 2 keyboard", ENV{LIBINPUT_IGNORE_DEVICE}="1"
   '';
 
   zramSwap = {

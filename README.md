@@ -49,6 +49,7 @@ NixOS-конфіг для **Lenovo IdeaPad Slim 3 15ABR8** (AMD Ryzen 7030U, Rea
 4. **`services.printing.enable = true`** (було `false`).
 5. **`flatpak-user-setup`**: зі сервісу прибрано `flatpak install` (він виконувався при кожному вході) — лишились `override` + `remote-add`. Лаунчер ставиться один раз вручну: `fadd org.freesmlauncher.FreesmLauncher`.
 6. **Helium**: `madebycli/helium-nix` **не існує** (404 на 27.12.2026 — моя попередня рекомендація була помилковою) → лишено `oxcl/nix-flake-helium-browser` (128★, активний, дає твою опцію `flags`). Альтернативи, якщо захочеш: [greyxp1/helium-flake](https://github.com/greyxp1/helium-flake) (`flags` + `preferences` + `extensions`, молодий) або [penal-colony/helium-nix](https://github.com/penal-colony/helium-nix) (збірка з джерел на інфраструктурі chromium nixpkgs — але це години збірки Chromium на ноутбуці).
+7. **Вбудована клавіатура вимкнена** (ти використовуєш лише зовнішню): udev-правило ставить `LIBINPUT_IGNORE_DEVICE=1` на `AT Translated Set 2 keyboard` — GNOME/GDM/будь-яка Wayland-сесія її ігнорують, зовнішні USB/Bluetooth-клавіатури працюють як раніше. Це офіційний механізм [libinput](https://wayland.freedesktop.org/libinput/doc/latest/ignoring-devices.html). Обмеження: на рівні ядра (меню завантажувача, TTY, пробудження сну) натискання досі реєструються — якщо захочеш «мертво» навіть там, скажи (варіант: unbind драйвера `atkbd`, але це вже більш крихітний хак). Повернення — видалити рядок із `services.udev.extraRules`.
 
 ### Лишено на твоє рішення
 
