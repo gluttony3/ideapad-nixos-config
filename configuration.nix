@@ -135,6 +135,17 @@ in
   networking.networkmanager.enable = true;
   services.tailscale.enable = true;
 
+  # SSH-сервер (постійний): порт 22 відкривається у брандмауері сам (openFirewall).
+  # Парольний вхід для LAN/VM. Надалі для безпеки можна перейти на ключі:
+  #   PasswordAuthentication = false + services.openssh.settings.AuthorizedKeysFile
+  services.openssh = {
+    enable = true;
+    settings = {
+      PermitRootLogin = "no";
+      PasswordAuthentication = true;
+    };
+  };
+
   time.timeZone = "Europe/Kyiv";
   i18n.defaultLocale = "uk_UA.UTF-8";
 

@@ -50,6 +50,7 @@ NixOS-конфіг для **Lenovo IdeaPad Slim 3 15ABR8** (AMD Ryzen 7030U, Rea
 5. **`flatpak-user-setup`**: зі сервісу прибрано `flatpak install` (він виконувався при кожному вході) — лишились `override` + `remote-add`. Лаунчер ставиться один раз вручну: `fadd org.freesmlauncher.FreesmLauncher`.
 6. **Helium**: `madebycli/helium-nix` **не існує** (404 на 27.12.2026 — моя попередня рекомендація була помилковою) → лишено `oxcl/nix-flake-helium-browser` (128★, активний, дає твою опцію `flags`). Альтернативи, якщо захочеш: [greyxp1/helium-flake](https://github.com/greyxp1/helium-flake) (`flags` + `preferences` + `extensions`, молодий) або [penal-colony/helium-nix](https://github.com/penal-colony/helium-nix) (збірка з джерел на інфраструктурі chromium nixpkgs — але це години збірки Chromium на ноутбуці).
 7. **Вбудована клавіатура вимкнена** (ти використовуєш лише зовнішню): udev-правило ставить `LIBINPUT_IGNORE_DEVICE=1` на `AT Translated Set 2 keyboard` — GNOME/GDM/будь-яка Wayland-сесія її ігнорують, зовнішні USB/Bluetooth-клавіатури працюють як раніше. Це офіційний механізм [libinput](https://wayland.freedesktop.org/libinput/doc/latest/ignoring-devices.html). Обмеження: на рівні ядра (меню завантажувача, TTY, пробудження сну) натискання досі реєструються — якщо захочеш «мертво» навіть там, скажи (варіант: unbind драйвера `atkbd`, але це вже більш крихітний хак). Повернення — видалити рядок із `services.udev.extraRules`.
+8. **SSH додано у конфіг**: `services.openssh.enable = true` (порт 22 сам відкривається в брандмауері, `PermitRootLogin = "no"`, парольний вхід). Він постійний — на відміну від тимчасового dropbear з one-liner'а (порт 2222, фаза до `switch`), як описано в розділі про SSH нижче.
 
 ### Лишено на твоє рішення
 
@@ -89,7 +90,7 @@ NixOS-конфіг для **Lenovo IdeaPad Slim 3 15ABR8** (AMD Ryzen 7030U, Rea
 3. клонує репозиторій у `/tmp/nixcfg` — якщо клонування спіткнеться (немає мережі), ланцюжок зупиняється і **старий конфіг лишається на місці**;
 4. підміняє `/etc/nixos/configuration.nix` на конфіг з репо;
 5. прибирає `/tmp/nixcfg` за собою;
-6. **тимчасово піднімає SSH** (dropbear, порт 22) і друкує адресу для підключення з твого хоста.
+6. **тимчасово піднімає SSH** (dropbear, **порт 2222** — щоб не конфліктувати з постійним openssh із конфігу після `switch`) і друкує адресу для підключення з твого хоста.
 
 `hardware-configuration.nix` **не чіпається** (він вже правильний після інсталятора).
 
@@ -104,26 +105,33 @@ echo "OK: configuration.nix замінено (бекап: configuration.nix.bak)
 mkdir -p /tmp/vmssh
 test -f /tmp/vmssh/hostkey || dropbearkey -t ed25519 -f /tmp/vmssh/hostkey >/dev/null
 systemctl stop firewall || true
-dropbear -r /tmp/vmssh/hostkey -w -p 22 && echo "SSH готовий: ssh user@$(ip -4 -o addr show scope global | awk "{print \$4}" | cut -d/ -f1) (порт 22, діє до перезавантаження)"
+dropbear -r /tmp/vmssh/hostkey -w -p 2222 && echo "SSH готовий: ssh -p 2222 user@$(ip -4 -o addr show scope global | awk "{print \$4}" | cut -d/ -f1) (порт 2222, діє до перезавантаження)"
 '
 ```
 
 > ⚠️ Повторний запуск цієї команди **перезапише локальні правки** `configuration.nix` (бекап `.bak` при цьому лишається першим, оригінальним).
 
-### Тимчасовий SSH (для підключення з хоста)
+### SSH: тимчасовий (dropbear) і постійний (openssh)
 
-- **Що це**: `dropbear` — мінімальний SSH-сервер, який запускається прямо з `nix-shell` **без змін у конфігу**: не потрібен системний користувач `sshd` (якого створює лише модуль `services.openssh`), не потрібен PAM. Разом із ним зупиняється брандмауер (`systemctl stop firewall`) — **все це живе до перезавантаження**: після reboot SSH зникне, брандмауер підніметься сам. У `configuration.nix` нічого не додано.
-- **Підключення** (з твого хоста, у PowerShell/терміналі):
-  ```bash
-  ssh user@<IP-з-повідомлення>        # пароль — як той, що поставив в інсталяторі
-  ```
-  - **Virt-Manager / bridge** — IP з повідомлення працює одразу.
-  - **QEMU (user-net) / VirtualBox (NAT)** — хост не бачить гостя напряму: або створи VM з **bridged** мережею, або додай port forwarding (`hostfwd=tcp::2222-:22` у QEMU) і тоді `ssh -p 2222 user@127.0.0.1`.
+**Фаза 1 — bootstrap (одна команда вище, до застосування конфігу):** `dropbear` на **порті 2222**, запущений прямо з `nix-shell`. Він не потребує системного користувача `sshd` і PAM (чого немає до `switch`), зупиняє брандмауер (`systemctl stop firewall`) і **живе до перезавантаження** — у цей момент конфіг ще не застосований.
+
+**Фаза 2 — після `nixos-rebuild switch`:** у `configuration.nix` додано `services.openssh.enable = true` → постійний sshd (systemd), **порт 22**, брандмауер відкриває його сам (`openFirewall`), `PermitRootLogin = "no"`, парольний вхід. Dropbear більше не потрібен (він на іншому порту — конфлікту немає): прибери його `doas pkill -x dropbear`.
+
+**Підключення** (з твого хоста, PowerShell/термінал):
+
+```bash
+ssh -p 2222 user@<IP-з-повідомлення>   # фаза 1: тимчасовий dropbear
+ssh user@<IP>                          # фаза 2: постійний openssh (порт 22)
+```
+
+- **Virt-Manager / bridge** — IP з повідомлення працює одразу.
+- **QEMU (user-net) / VirtualBox (NAT)** — хост не бачить гостя напряму: або **bridged**-мережа, або port forwarding у QEMU (`hostfwd=tcp::2222-:2222`) → `ssh -p 2222 user@127.0.0.1`.
 - Пароль користувача **обов'язковий** — якщо створив юзера без пароля, спочатку `passwd` у VM-консолі.
-- **Зупинити SSH і повернути брандмауер**:
+- **Зупинити тимчасовий SSH і повернути брандмауер** (постійний openssh не чіпається):
   ```bash
   doas pkill -x dropbear; doas systemctl start firewall
   ```
+- Надалі (рекомендація з безпеки): перейди на SSH-ключі — `PasswordAuthentication = false` + `AuthorizedKeysFile`; парольний вхід лишається ввімкненим свідомо, бо ти підключаєшся з локальної мережі.
 
 Лише якщо `hardware-configuration.nix` ще немає (мінімальний ISO без GUI-інсталятора):
 
