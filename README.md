@@ -7,7 +7,9 @@ NixOS-конфіг для **Lenovo IdeaPad Slim 3 15ABR8** (AMD Ryzen 7030U, Rea
 | Файл | Призначення |
 |---|---|
 | `configuration.nix` | Основний конфіг (перевірений + виправлений, див. нижче) |
-| `hardware-configuration.nix` | **Заглушка для VM** — на реальній машині файл генерується сам |
+
+> `hardware-configuration.nix` у репозиторій **не входить** — він завжди генерується під конкретну машину
+> (GUI-інсталятор робить це сам, або `nixos-generate-config --show-hardware-config`).
 
 ---
 
@@ -23,7 +25,7 @@ NixOS-конфіг для **Lenovo IdeaPad Slim 3 15ABR8** (AMD Ryzen 7030U, Rea
 | 4 | `flatpak remote-add ... freesmlauncher https://freesmlauncher.org` | Це **сайт**, а не ostree-репозиторій: `remote-add`/`install` падали (маскувались `\|\| true`), лаунчер не ставився | `https://flatpak.freesmlauncher.org/freesmlauncher.flatpakrepo` (офіційний URL з README FreesmTeam) |
 | 5 | `set_color --bold yellow echo -e "\n4. ..."` (один рядок) | `set_color` отримував `echo` як колір → помилка, заголовок розділу 4 не друкувався | Розбито на `set_color --bold yellow` + `echo -e ...` |
 | 6 | `--- 14. ВСІ ВАШІ ПРОГРАМИ...` без `#` (у присланому тексті) | Синтаксична помилка Nix | Закоментовано `# --- 14. ...` |
-| 7 | `./hardware-configuration.nix` в imports, файлу немає | Eval error у свіжому клоні | Додано заглушку для VM |
+| 7 | `./hardware-configuration.nix` в imports, файлу немає в репозиторії | Eval error у свіжому клоні | Файл генерується локально: інсталятором або `nixos-generate-config` (див. крок 2 нижче) |
 
 **Чому саме так імпортуються модулі** (пункт 1):
 - `nix-community/nix-index-database` — `import <repo>` повертає функцію пакетів `{ pkgs }: ...` (це їх `default.nix`), а не outputs flakes → `.nixosModules` не існує. Правильно: `import "<tarball>/nixos-module.nix"` (самодостатній модуль).
@@ -74,7 +76,7 @@ gh repo clone gluttony3/ideapad-nixos-config
 # 2. У VM з NixOS — покласти конфіг у /etc/nixos
 cd ideapad-nixos-config
 sudo cp configuration.nix /etc/nixos/
-# hardware-configuration згенерувати самому (заглушка — лише референс):
+# hardware-configuration.nix згенерувати під цю VM:
 sudo nixos-generate-config --show-hardware-config | sudo tee /etc/nixos/hardware-configuration.nix
 
 # 3. Перевірка (ПЕРШИЙ раз — через sudo: після switch sudo вимкнеться, лишиться doas)
