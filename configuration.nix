@@ -97,7 +97,7 @@ in
     enable = true;
     clean = {
       enable = true;
-      interval = "weekly";
+      dates = "weekly"; # у 26.11 так називається опція (раніше — interval)
       extraArgs = "--keep-since 4d --keep 3";
     };
   };

@@ -26,6 +26,7 @@ NixOS-конфіг для **Lenovo IdeaPad Slim 3 15ABR8** (AMD Ryzen 7030U, Rea
 | 5 | `set_color --bold yellow echo -e "\n4. ..."` (один рядок) | `set_color` отримував `echo` як колір → помилка, заголовок розділу 4 не друкувався | Розбито на `set_color --bold yellow` + `echo -e ...` |
 | 6 | `--- 14. ВСІ ВАШІ ПРОГРАМИ...` без `#` (у присланому тексті) | Синтаксична помилка Nix | Закоментовано `# --- 14. ...` |
 | 7 | `./hardware-configuration.nix` в imports, файлу немає в репозиторії | Eval error у свіжому клоні | Файл генерується локально: інсталятором або `nixos-generate-config` (див. крок 2 нижче) |
+| 8 | `programs.nh.clean.interval = "weekly"` | У NixOS 26.11 такої опції немає → `The option 'programs.nh.clean.interval' does not exist` (знайдено під час реального VM-тесту 28.12.2026) | `programs.nh.clean.dates = "weekly"` |
 
 **Чому саме так імпортуються модулі** (пункт 1):
 - `nix-community/nix-index-database` — `import <repo>` повертає функцію пакетів `{ pkgs }: ...` (це їх `default.nix`), а не outputs flakes → `.nixosModules` не існує. Правильно: `import "<tarball>/nixos-module.nix"` (самодостатній модуль).
